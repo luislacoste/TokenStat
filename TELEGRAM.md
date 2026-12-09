@@ -1,6 +1,6 @@
 # Connecting TokenStat to Telegram
 
-TokenStat can send you a Telegram message the moment Claude Code turns ready (green) — useful if you're away from your Mac and don't want to rely on the macOS notification alone.
+TokenStat can send you a Telegram message the moment Claude Code turns ready (green) — useful when you're away from your Mac and can't hear the stoplight sound.
 
 ## 1. Create a bot with BotFather
 

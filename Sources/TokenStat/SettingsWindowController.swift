@@ -123,7 +123,7 @@ final class SettingsPanel: NSObject, NSWindowDelegate {
 
         label(v, "Host", y: 150, x: 20, w: 90)
         remoteHostField = NSTextField(frame: NSRect(x: 116, y: 146, width: 224, height: 24))
-        remoteHostField.placeholderString = "home"
+        remoteHostField.placeholderString = "myserver"
         v.addSubview(remoteHostField)
 
         remoteStatusLabel = label(v, "", y: 124, small: true)

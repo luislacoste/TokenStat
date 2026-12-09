@@ -18,7 +18,7 @@ yellow if any is working, green only when all are idle.
    complains about the host key, run a normal `ssh <host>` once and accept it.
 
 2. **Settings → Remote Claude Code (ssh) → Host.** Enter an alias from
-   `~/.ssh/config` (e.g. `home`) or `user@host`, then Save.
+   `~/.ssh/config` (e.g. `myserver`) or `user@host`, then Save.
 
 The status line under the field (and the "Remote ·" line in the menu) shows
 `Connected to <host>` or the ssh error. TokenStat reconnects by itself after
