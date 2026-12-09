@@ -17,6 +17,7 @@ final class StatusBarController {
     private let sonnetLine   = NSMenuItem()
     // Claude activity
     private let activityItem = NSMenuItem()
+    private let remoteItem   = NSMenuItem()
     // Meta
     private let updatedItem  = NSMenuItem()
 
@@ -26,6 +27,10 @@ final class StatusBarController {
         item.menu = menu
         ClaudeService.shared.onUpdate = { [weak self] in self?.render() }
         ActivityMonitor.shared.onChange = { [weak self] in self?.render() }
+        NotificationCenter.default.addObserver(forName: .remoteSessionStatusChanged,
+                                               object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.render() }
+        }
         ClaudeService.shared.start()
         ActivityMonitor.shared.start()
         render()
@@ -37,6 +42,7 @@ final class StatusBarController {
         func display(_ mi: NSMenuItem) { mi.isEnabled = false; menu.addItem(mi) }
 
         display(activityItem)
+        display(remoteItem)
         menu.addItem(.separator())
 
         display(fiveHourHeader)
@@ -91,6 +97,10 @@ final class StatusBarController {
             .font: NSFont.systemFont(ofSize: 12, weight: .semibold)
         ]))
         activityItem.attributedTitle = actLine
+
+        let remote = RemoteSessionWatcher.shared
+        remoteItem.isHidden = remote.status == .off
+        remoteItem.attributedTitle = plain("  Remote · \(remote.statusText)")
 
         guard svc.lastError == nil else {
             setIcon(fraction: 0, color: .secondaryLabelColor)

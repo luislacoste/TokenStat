@@ -41,10 +41,14 @@ final class ActivityMonitor {
         }
         RunLoop.main.add(t, forMode: .common)   // keep ticking while the menu is open
         timer = t
+        RemoteSessionWatcher.shared.start()
         tick()
     }
 
-    func stop() { timer?.invalidate() }
+    func stop() {
+        timer?.invalidate()
+        RemoteSessionWatcher.shared.stop()
+    }
 
     private func tick() {
         let new = currentState()
@@ -72,45 +76,65 @@ final class ActivityMonitor {
     // MARK: - State detection
 
     private func currentState() -> ClaudeActivity {
+        let local = localState()
+        guard let remote = RemoteSessionWatcher.shared.snapshot else { return local }
+        let remoteState = Self.classify(marker: remote.markerMtime,
+                                        session: remote.sessionMtime,
+                                        tail: { Self.lastEntry(in: remote.lines) })
+        return Self.mostUrgent(local, remoteState)
+    }
+
+    private func localState() -> ClaudeActivity {
         // Marker written by a Claude Code Notification hook the moment a
         // permission prompt appears (and removed by PreToolUse/UserPromptSubmit/
         // Stop hooks when it's resolved). Instant and unambiguous → red.
         let marker = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(".claude/.tokenstat-blocked")
-        if let m = (try? marker.resourceValues(forKeys: [.contentModificationDateKey]))?
-            .contentModificationDate,
-           Date().timeIntervalSince(m) < Self.staleWindow {
-            return .blocked
-        }
+        let markerMtime = (try? marker.resourceValues(forKeys: [.contentModificationDateKey]))?
+            .contentModificationDate
 
         let projects = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(".claude/projects")
-        guard let (url, mtime) = Self.newestSession(in: projects) else { return .ready }
+        let newest = Self.newestSession(in: projects)
 
-        let age = Date().timeIntervalSince(mtime)
-        if age > Self.staleWindow { return .ready }    // long-abandoned session
-
-        let tail: SessionTail
-        if let c = cachedTail, c.url == url, c.mtime == mtime {
-            tail = c.tail
-        } else {
-            tail = Self.lastEntry(of: url)
+        return Self.classify(marker: markerMtime, session: newest?.1) {
+            guard let (url, mtime) = newest else { return .unknown }
+            if let c = cachedTail, c.url == url, c.mtime == mtime { return c.tail }
+            let tail = Self.lastEntry(in: Self.tailLines(of: url))
             cachedTail = (url, mtime, tail)
+            return tail
         }
+    }
 
-        switch tail {
+    // `tail` is only evaluated when the session is recent enough to matter.
+    private static func classify(marker: Date?, session: Date?,
+                                 tail: () -> SessionTail) -> ClaudeActivity {
+        if let marker, Date().timeIntervalSince(marker) < staleWindow { return .blocked }
+        guard let session else { return .ready }
+
+        let age = Date().timeIntervalSince(session)
+        if age > staleWindow { return .ready }    // long-abandoned session
+
+        switch tail() {
         case .turnComplete:      return .ready    // final text written → green immediately
         case .pendingToolResult: return .working  // Claude is composing the next step
         case .thinking:          return .working  // mid-turn reasoning
         case .pendingToolUse:
             // Recent → the tool is just executing; quiet too long → permission prompt.
-            return age <= Self.workingWindow ? .working : .blocked
+            return age <= workingWindow ? .working : .blocked
         case .userPrompt:
             // Prompt sent, first response not written yet. Long silence → interrupted.
-            return age <= Self.promptWindow ? .working : .ready
+            return age <= promptWindow ? .working : .ready
         case .unknown:
-            return age <= Self.workingWindow ? .working : .ready
+            return age <= workingWindow ? .working : .ready
         }
+    }
+
+    // Local and remote sessions share one stoplight: show whichever needs attention most.
+    private static func mostUrgent(_ a: ClaudeActivity, _ b: ClaudeActivity) -> ClaudeActivity {
+        if a == .blocked || b == .blocked { return .blocked }
+        if a == .working || b == .working { return .working }
+        return .ready
     }
 
     private nonisolated static func newestSession(in dir: URL) -> (URL, Date)? {
@@ -143,8 +167,8 @@ final class ActivityMonitor {
     // Walks the file tail backwards, skipping bookkeeping entries (attachment,
     // system, file-history-snapshot, ai-title, mode, …) until it finds a real
     // assistant/user message to classify.
-    private nonisolated static func lastEntry(of url: URL) -> SessionTail {
-        for line in tailLines(of: url).reversed() {
+    private nonisolated static func lastEntry(in lines: [String]) -> SessionTail {
+        for line in lines.reversed() {
             guard let data = line.data(using: .utf8),
                   let obj  = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let type = obj["type"] as? String

@@ -12,6 +12,8 @@ final class SettingsPanel: NSObject, NSWindowDelegate {
     private var chatIdField: NSTextField!
     private var telegramCheckbox: NSButton!
     private var telegramStatusLabel: NSTextField!
+    private var remoteHostField: NSTextField!
+    private var remoteStatusLabel: NSTextField!
     private var statusLabel:   NSTextField!
 
     func show() {
@@ -22,6 +24,8 @@ final class SettingsPanel: NSObject, NSWindowDelegate {
         chatIdField.stringValue      = TelegramNotifier.chatID
         telegramCheckbox.state       = TelegramNotifier.enabled ? .on : .off
         telegramStatusLabel.stringValue = ""
+        remoteHostField.stringValue  = RemoteSessionWatcher.shared.host
+        renderRemoteStatus()
         statusLabel.stringValue   = ""
         window?.center()
         window?.makeKeyAndOrderFront(nil)
@@ -32,7 +36,7 @@ final class SettingsPanel: NSObject, NSWindowDelegate {
 
     private func build() {
         let w = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 360, height: 460),
+            contentRect: NSRect(x: 0, y: 0, width: 360, height: 544),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -44,74 +48,96 @@ final class SettingsPanel: NSObject, NSWindowDelegate {
 
         // ── Refresh interval ─────────────────────────────────
 
-        label(v, "Refresh Interval", y: 426, bold: true)
-        label(v, "Fetch new data every", y: 398, x: 20, w: 148)
+        label(v, "Refresh Interval", y: 510, bold: true)
+        label(v, "Fetch new data every", y: 482, x: 20, w: 148)
 
-        intervalField = NSTextField(frame: NSRect(x: 172, y: 394, width: 52, height: 24))
+        intervalField = NSTextField(frame: NSRect(x: 172, y: 478, width: 52, height: 24))
         intervalField.alignment      = .center
         intervalField.font           = .monospacedSystemFont(ofSize: 12, weight: .regular)
         intervalField.placeholderString = "5"
         v.addSubview(intervalField)
 
-        label(v, "minutes", y: 398, x: 230, w: 80)
-        label(v, "Minimum 1 · Maximum 60", y: 372, small: true)
+        label(v, "minutes", y: 482, x: 230, w: 80)
+        label(v, "Minimum 1 · Maximum 60", y: 456, small: true)
 
         // ── Separator ─────────────────────────────────────────
 
-        let box = NSBox(frame: NSRect(x: 0, y: 352, width: 360, height: 1))
+        let box = NSBox(frame: NSRect(x: 0, y: 436, width: 360, height: 1))
         box.boxType = .separator
         v.addSubview(box)
 
         // ── Notifications ─────────────────────────────────────
 
-        label(v, "Notifications", y: 328, bold: true)
+        label(v, "Notifications", y: 412, bold: true)
 
         soundCheckbox = NSButton(checkboxWithTitle: "Play a sound when it turns green or red",
                                   target: nil, action: nil)
-        soundCheckbox.frame = NSRect(x: 20, y: 300, width: 320, height: 20)
+        soundCheckbox.frame = NSRect(x: 20, y: 384, width: 320, height: 20)
         v.addSubview(soundCheckbox)
 
         // ── Separator ─────────────────────────────────────────
 
-        let box2 = NSBox(frame: NSRect(x: 0, y: 280, width: 360, height: 1))
+        let box2 = NSBox(frame: NSRect(x: 0, y: 364, width: 360, height: 1))
         box2.boxType = .separator
         v.addSubview(box2)
 
         // ── Telegram ──────────────────────────────────────────
 
-        label(v, "Telegram", y: 256, bold: true)
+        label(v, "Telegram", y: 340, bold: true)
 
-        label(v, "Bot Token", y: 228, x: 20, w: 90)
-        botTokenField = NSSecureTextField(frame: NSRect(x: 116, y: 224, width: 224, height: 24))
+        label(v, "Bot Token", y: 312, x: 20, w: 90)
+        botTokenField = NSSecureTextField(frame: NSRect(x: 116, y: 308, width: 224, height: 24))
         botTokenField.placeholderString = "123456:ABC-DEF..."
         v.addSubview(botTokenField)
 
-        label(v, "Chat ID", y: 198, x: 20, w: 90)
-        chatIdField = NSTextField(frame: NSRect(x: 116, y: 194, width: 224, height: 24))
+        label(v, "Chat ID", y: 282, x: 20, w: 90)
+        chatIdField = NSTextField(frame: NSRect(x: 116, y: 278, width: 224, height: 24))
         chatIdField.placeholderString = "123456789"
         v.addSubview(chatIdField)
 
         telegramCheckbox = NSButton(checkboxWithTitle: "Notify via Telegram when ready",
                                      target: nil, action: nil)
-        telegramCheckbox.frame = NSRect(x: 20, y: 168, width: 320, height: 20)
+        telegramCheckbox.frame = NSRect(x: 20, y: 252, width: 320, height: 20)
         v.addSubview(telegramCheckbox)
 
         let testBtn = NSButton(title: "Test", target: self, action: #selector(onTestTelegram))
-        testBtn.frame      = NSRect(x: 20, y: 136, width: 90, height: 24)
+        testBtn.frame      = NSRect(x: 20, y: 220, width: 90, height: 24)
         testBtn.bezelStyle = .rounded
         v.addSubview(testBtn)
 
         telegramStatusLabel = NSTextField(labelWithString: "")
-        telegramStatusLabel.frame     = NSRect(x: 118, y: 140, width: 222, height: 18)
+        telegramStatusLabel.frame     = NSRect(x: 118, y: 224, width: 222, height: 18)
         telegramStatusLabel.font      = .systemFont(ofSize: 11)
         telegramStatusLabel.textColor = .secondaryLabelColor
         v.addSubview(telegramStatusLabel)
 
         // ── Separator ─────────────────────────────────────────
 
-        let box3 = NSBox(frame: NSRect(x: 0, y: 118, width: 360, height: 1))
+        let box3 = NSBox(frame: NSRect(x: 0, y: 202, width: 360, height: 1))
         box3.boxType = .separator
         v.addSubview(box3)
+
+        // ── Remote sessions ───────────────────────────────────
+
+        label(v, "Remote Claude Code (ssh)", y: 178, bold: true)
+
+        label(v, "Host", y: 150, x: 20, w: 90)
+        remoteHostField = NSTextField(frame: NSRect(x: 116, y: 146, width: 224, height: 24))
+        remoteHostField.placeholderString = "home"
+        v.addSubview(remoteHostField)
+
+        remoteStatusLabel = label(v, "", y: 124, small: true)
+        remoteStatusLabel.lineBreakMode = .byTruncatingTail
+        NotificationCenter.default.addObserver(forName: .remoteSessionStatusChanged,
+                                               object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.renderRemoteStatus() }
+        }
+
+        // ── Separator ─────────────────────────────────────────
+
+        let box4 = NSBox(frame: NSRect(x: 0, y: 118, width: 360, height: 1))
+        box4.boxType = .separator
+        v.addSubview(box4)
 
         // ── Follow ────────────────────────────────────────────
 
@@ -171,12 +197,33 @@ final class SettingsPanel: NSObject, NSWindowDelegate {
         TelegramNotifier.botToken = botTok
         TelegramNotifier.chatID   = chatId
         TelegramNotifier.enabled  = (telegramCheckbox.state == .on)
+        RemoteSessionWatcher.shared.host = remoteHostField.stringValue
+            .trimmingCharacters(in: .whitespaces)
         statusLabel.stringValue = "Saved"
         statusLabel.textColor   = .systemGreen
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.window?.close() }
     }
 
     @objc private func onCancel() { window?.close() }
+
+    private func renderRemoteStatus() {
+        let remote = RemoteSessionWatcher.shared
+        switch remote.status {
+        case .off:
+            remoteStatusLabel.stringValue = "ssh alias or user@host · empty = this Mac only"
+            remoteStatusLabel.textColor   = .secondaryLabelColor
+        case .connecting:
+            remoteStatusLabel.stringValue = remote.statusText
+            remoteStatusLabel.textColor   = .secondaryLabelColor
+        case .connected:
+            remoteStatusLabel.stringValue = "● " + remote.statusText
+            remoteStatusLabel.textColor   = .systemGreen
+        case .failed:
+            remoteStatusLabel.stringValue = remote.statusText
+            remoteStatusLabel.textColor   = .systemRed
+        }
+        remoteStatusLabel.toolTip = remote.statusText
+    }
 
     @objc private func onTestTelegram() {
         let tok = botTokenField.stringValue.trimmingCharacters(in: .whitespaces)
