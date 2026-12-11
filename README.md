@@ -1,5 +1,7 @@
 # TokenStat
 
+<img src="Resources/AppIcon.png" width="128" alt="TokenStat icon">
+
 A lightweight macOS menu bar app that shows your Claude usage limits in real time and a stoplight for what Claude Code is doing right now.
 
 Reads usage directly from the Anthropic OAuth API using the credentials Claude Code already stores in your Keychain — no API key, no configuration beyond `claude login`.

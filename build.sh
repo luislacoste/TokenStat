@@ -18,6 +18,7 @@ mkdir -p "${APP_BUNDLE}/Contents/MacOS"
 mkdir -p "${APP_BUNDLE}/Contents/Resources"
 
 cp "${BUILD_DIR}/${APP}" "${APP_BUNDLE}/Contents/MacOS/"
+cp Resources/AppIcon.icns "${APP_BUNDLE}/Contents/Resources/"   # regenerate: swift scripts/make-icon.swift
 
 # Write Info.plist
 cat > "${APP_BUNDLE}/Contents/Info.plist" <<PLIST
@@ -36,6 +37,8 @@ cat > "${APP_BUNDLE}/Contents/Info.plist" <<PLIST
     <string>${VERSION}</string>
     <key>CFBundleShortVersionString</key>
     <string>${VERSION}</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>NSPrincipalClass</key>

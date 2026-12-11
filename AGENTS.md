@@ -35,6 +35,8 @@ There is no test suite. Verify by building, relaunching, and checking behavior. 
 | `SettingsWindowController.swift` | `SettingsPanel`: hand-laid-out `NSWindow` (absolute frames, y measured from the bottom) |
 | `TelegramNotifier.swift` | Sends Telegram Bot API messages when Claude Code turns ready |
 
+App icon: `scripts/make-icon.swift` draws it in code and writes `Resources/AppIcon.icns` (bundled by `build.sh`) and `Resources/AppIcon.png` (README preview). Edit the script and run `swift scripts/make-icon.swift` to change it; don't hand-edit the generated files.
+
 ## Stoplight logic (`ActivityMonitor`)
 
 Inputs: the newest `*.jsonl` under `~/.claude/projects` and the marker file `~/.claude/.tokenstat-blocked`.
