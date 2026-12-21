@@ -4,6 +4,7 @@ import Foundation
 //   GET https://api.anthropic.com/api/oauth/usage
 // The OAuth token is retrieved from the macOS Keychain where Claude Code stores it.
 // Polls every 5 minutes; backs off to 15 minutes after HTTP 429.
+// A failed fetch is retried up to 3 attempts in total, re-reading the Keychain token each time.
 
 @MainActor
 final class ClaudeService {
@@ -52,42 +53,56 @@ final class ClaudeService {
         }
     }
 
+    // A failed fetch is tried again right away, up to this many attempts in total, re-reading the
+    // token from the Keychain each time: Claude Code rotates it there, so the cached one goes stale.
+    private let maxAttempts = 3
+    private let retryDelayNs: UInt64 = 3 * 1_000_000_000   // 3 s, then 6 s
+
     // Returns true when the server rate-limited us (back off).
     @discardableResult
     private func fetch() async -> Bool {
-        do {
-            let token    = try accessToken()
-            let response = try await fetchOAuthUsage(token: token)
+        var failure: NSError?
+        for attempt in 1...maxAttempts {
+            do {
+                let token    = try accessToken()
+                let response = try await fetchOAuthUsage(token: token)
 
-            snapshot = UsageSnapshot(
-                fiveHourUtilization:      Int(response.fiveHour?.utilization     ?? 0),
-                sevenDayUtilization:      Int(response.sevenDay?.utilization     ?? 0),
-                sevenDaySonnetUtilization: response.sevenDaySonnet.map { Int($0.utilization) },
-                fiveHourResetIn:  response.fiveHour?.resetsAtDate.map  { formatTimeRemaining(until: $0) },
-                sevenDayResetIn:  response.sevenDay?.resetsAtDate.map  { formatTimeRemaining(until: $0) },
-                lastUpdated: Date()
-            )
-            lastError = nil
-            onUpdate?()
-            return false
-
-        } catch let err as NSError {
-            if err.code == 401 {
-                cachedToken = nil   // re-read Claude Code's Keychain next cycle
-                lastError = "Auth token expired — will retry"
+                snapshot = UsageSnapshot(
+                    fiveHourUtilization:      Int(response.fiveHour?.utilization     ?? 0),
+                    sevenDayUtilization:      Int(response.sevenDay?.utilization     ?? 0),
+                    sevenDaySonnetUtilization: response.sevenDaySonnet.map { Int($0.utilization) },
+                    fiveHourResetIn:  response.fiveHour?.resetsAtDate.map  { formatTimeRemaining(until: $0) },
+                    sevenDayResetIn:  response.sevenDay?.resetsAtDate.map  { formatTimeRemaining(until: $0) },
+                    lastUpdated: Date()
+                )
+                lastError = nil
                 onUpdate?()
                 return false
+
+            } catch let err as NSError {
+                failure = err
+                cachedToken = nil                  // next attempt re-reads Claude Code's Keychain
+                if err.code == 429 { break }       // rate limited: retrying now would only make it worse
+                if attempt < maxAttempts, !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: retryDelayNs * UInt64(attempt))
+                }
             }
-            if err.code == 429 {
-                cachedToken = nil
-                lastError = "Rate limited — retrying in 15 min"
-                onUpdate?()
-                return true
-            }
-            lastError = err.localizedDescription
+        }
+
+        guard let err = failure else { return false }
+        if err.code == 401 {
+            lastError = "Auth token expired — will retry"
             onUpdate?()
             return false
         }
+        if err.code == 429 {
+            lastError = "Rate limited — retrying in 15 min"
+            onUpdate?()
+            return true
+        }
+        lastError = err.localizedDescription
+        onUpdate?()
+        return false
     }
 
     // MARK: - Keychain
