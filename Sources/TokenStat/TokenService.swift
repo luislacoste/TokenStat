@@ -29,6 +29,9 @@ final class ClaudeService {
 
     private var normalNs:  UInt64 { UInt64(refreshInterval) * 60 * 1_000_000_000 }
     private let backoffNs: UInt64 = 15 * 60 * 1_000_000_000
+    // After any other failure (expired token, network down) try again soon instead of
+    // waiting a full refresh interval: a fresh `claude login` should show up within seconds.
+    private let errorRetryNs: UInt64 = 30 * 1_000_000_000
 
     // MARK: - Lifecycle
 
@@ -49,7 +52,7 @@ final class ClaudeService {
             if delay > 0 { try? await Task.sleep(nanoseconds: delay) }
             if Task.isCancelled { break }
             let rateLimited = await fetch()
-            delay = rateLimited ? backoffNs : normalNs
+            delay = rateLimited ? backoffNs : (lastError != nil ? errorRetryNs : normalNs)
         }
     }
 

@@ -27,7 +27,7 @@ There is no test suite. Verify by building, relaunching, and checking behavior. 
 |------|----------------|
 | `main.swift` | App bootstrap; minimal main menu so Cmd+C/V/X/A work in Settings text fields |
 | `AppDelegate.swift` | Creates `StatusBarController`; stops services on quit |
-| `TokenService.swift` | `ClaudeService`: polls `GET https://api.anthropic.com/api/oauth/usage`, backs off to 15 min on HTTP 429. Retries a failed fetch up to 3 attempts (3 s, then 6 s apart), re-reading the token each time. Reads the OAuth token Claude Code stores in the Keychain |
+| `TokenService.swift` | `ClaudeService`: polls `GET https://api.anthropic.com/api/oauth/usage`, backs off to 15 min on HTTP 429. Retries a failed fetch up to 3 attempts (3 s, then 6 s apart), re-reading the token each time. If it still fails (other than 429), the next poll is in 30 s instead of the full interval. Reads the OAuth token Claude Code stores in the Keychain |
 | `Models.swift` | Usage response / snapshot models |
 | `ActivityMonitor.swift` | Stoplight state machine. Ticks every 1 s, classifies the newest session JSONL, combines local + remote state, plays sounds, triggers Telegram |
 | `RemoteSessionWatcher.swift` | Optional: streams session state from a remote host over a long-lived `ssh <host> bash -s` |
