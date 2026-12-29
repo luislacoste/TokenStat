@@ -1,10 +1,13 @@
-import Foundation
+import AppKit
+import os
 
 // Reads Claude usage from the Anthropic OAuth API:
 //   GET https://api.anthropic.com/api/oauth/usage
 // The OAuth token is retrieved from the macOS Keychain where Claude Code stores it.
 // Polls every 5 minutes; backs off to 15 minutes after HTTP 429.
-// A failed fetch is retried up to 3 attempts in total, re-reading the Keychain token each time.
+// The token is re-read from the Keychain on every fetch. A failed fetch is retried up to 3 attempts.
+// Refreshes right after the Mac wakes, and a watchdog restarts the poll loop if it ever stalls.
+// Each fetch is logged: log show --predicate 'subsystem == "com.tokenstat.app"' --last 1h
 
 @MainActor
 final class ClaudeService {
@@ -15,8 +18,11 @@ final class ClaudeService {
     private(set) var lastError: String?
     var onUpdate: (() -> Void)?
 
-    private var cachedToken: String?
     private var pollTask: Task<Void, Never>?
+    private var watchdog: Timer?
+    private var wakeObserver: NSObjectProtocol?
+    private var lastAttempt = Date()
+    private let log = Logger(subsystem: "com.tokenstat.app", category: "usage")
 
     // User-configurable refresh interval (minutes), clamped 1–60, default 5
     var refreshInterval: Int {
@@ -37,10 +43,45 @@ final class ClaudeService {
 
     func start() {
         pollTask?.cancel()
+        lastAttempt = Date()
         pollTask = Task { await self.fetchLoop() }
+
+        // After sleep the pending Task.sleep can run late (or a request can die with the
+        // network), so fetch fresh data as soon as the Mac wakes.
+        if wakeObserver == nil {
+            wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+                forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.log.notice("Mac woke — restarting poll loop")
+                    self?.start()
+                }
+            }
+        }
+
+        // Watchdog: if no fetch has started for well over an interval, the loop is stuck.
+        if watchdog == nil {
+            let t = Timer(timeInterval: 60, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.checkStalled() }
+            }
+            RunLoop.main.add(t, forMode: .common)
+            watchdog = t
+        }
     }
 
-    func stop() { pollTask?.cancel() }
+    func stop() {
+        pollTask?.cancel()
+        watchdog?.invalidate()
+        watchdog = nil
+    }
+
+    private func checkStalled() {
+        let limit = TimeInterval(refreshInterval * 60) * 2 + 60
+        let idle  = Date().timeIntervalSince(lastAttempt)
+        guard idle > max(limit, 15 * 60 + 60) else { return }   // allow for the 429 back-off
+        log.error("Poll loop stalled for \(Int(idle)) s — restarting")
+        start()
+    }
 
     func refresh() { Task { await self.fetch() } }
 
@@ -56,14 +97,14 @@ final class ClaudeService {
         }
     }
 
-    // A failed fetch is tried again right away, up to this many attempts in total, re-reading the
-    // token from the Keychain each time: Claude Code rotates it there, so the cached one goes stale.
+    // A failed fetch is tried again right away, up to this many attempts in total.
     private let maxAttempts = 3
     private let retryDelayNs: UInt64 = 3 * 1_000_000_000   // 3 s, then 6 s
 
     // Returns true when the server rate-limited us (back off).
     @discardableResult
     private func fetch() async -> Bool {
+        lastAttempt = Date()
         var failure: NSError?
         for attempt in 1...maxAttempts {
             do {
@@ -79,12 +120,13 @@ final class ClaudeService {
                     lastUpdated: Date()
                 )
                 lastError = nil
+                log.notice("Usage updated: 5h \(self.snapshot.fiveHourUtilization)%, 7d \(self.snapshot.sevenDayUtilization)%")
                 onUpdate?()
                 return false
 
             } catch let err as NSError {
                 failure = err
-                cachedToken = nil                  // next attempt re-reads Claude Code's Keychain
+                log.error("Fetch attempt \(attempt) failed: \(err.code) \(err.localizedDescription, privacy: .public)")
                 if err.code == 429 { break }       // rate limited: retrying now would only make it worse
                 if attempt < maxAttempts, !Task.isCancelled {
                     try? await Task.sleep(nanoseconds: retryDelayNs * UInt64(attempt))
@@ -110,11 +152,10 @@ final class ClaudeService {
 
     // MARK: - Keychain
 
+    // Read on every fetch, never cached: Claude Code rotates the token and `claude login`
+    // can switch accounts, and a cached token keeps working (showing stale usage) for hours.
     private func accessToken() throws -> String {
-        if let t = cachedToken { return t }
-        let t = try readOAuthAccessToken()
-        cachedToken = t
-        return t
+        try readOAuthAccessToken()
     }
 
     // MARK: - API
@@ -123,6 +164,7 @@ final class ClaudeService {
         var req = URLRequest(url: URL(string: "https://api.anthropic.com/api/oauth/usage")!)
         req.setValue("Bearer \(token)",  forHTTPHeaderField: "Authorization")
         req.setValue("oauth-2025-04-20", forHTTPHeaderField: "anthropic-beta")
+        req.timeoutInterval = 20   // never let a dead connection hang the poll loop
 
         let (data, response) = try await URLSession.shared.data(for: req)
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
