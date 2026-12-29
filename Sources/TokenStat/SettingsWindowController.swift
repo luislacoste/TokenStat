@@ -8,10 +8,7 @@ final class SettingsPanel: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private var intervalField: NSTextField!
     private var soundCheckbox: NSButton!
-    private var botTokenField: NSSecureTextField!
-    private var chatIdField: NSTextField!
-    private var telegramCheckbox: NSButton!
-    private var telegramStatusLabel: NSTextField!
+    private var capsLockCheckbox: NSButton!
     private var remoteHostField: NSTextField!
     private var remoteStatusLabel: NSTextField!
     private var statusLabel:   NSTextField!
@@ -20,10 +17,7 @@ final class SettingsPanel: NSObject, NSWindowDelegate {
         if window == nil { build() }
         intervalField.stringValue    = "\(ClaudeService.shared.refreshInterval)"
         soundCheckbox.state          = ActivityMonitor.shared.soundOnChange ? .on : .off
-        botTokenField.stringValue    = TelegramNotifier.botToken
-        chatIdField.stringValue      = TelegramNotifier.chatID
-        telegramCheckbox.state       = TelegramNotifier.enabled ? .on : .off
-        telegramStatusLabel.stringValue = ""
+        capsLockCheckbox.state       = CapsLockLight.shared.enabled ? .on : .off
         remoteHostField.stringValue  = RemoteSessionWatcher.shared.host
         renderRemoteStatus()
         statusLabel.stringValue   = ""
@@ -36,7 +30,7 @@ final class SettingsPanel: NSObject, NSWindowDelegate {
 
     private func build() {
         let w = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 360, height: 544),
+            contentRect: NSRect(x: 0, y: 0, width: 360, height: 410),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -48,68 +42,44 @@ final class SettingsPanel: NSObject, NSWindowDelegate {
 
         // ── Refresh interval ─────────────────────────────────
 
-        label(v, "Refresh Interval", y: 510, bold: true)
-        label(v, "Fetch new data every", y: 482, x: 20, w: 148)
+        label(v, "Refresh Interval", y: 376, bold: true)
+        label(v, "Fetch new data every", y: 348, x: 20, w: 148)
 
-        intervalField = NSTextField(frame: NSRect(x: 172, y: 478, width: 52, height: 24))
+        intervalField = NSTextField(frame: NSRect(x: 172, y: 344, width: 52, height: 24))
         intervalField.alignment      = .center
         intervalField.font           = .monospacedSystemFont(ofSize: 12, weight: .regular)
         intervalField.placeholderString = "5"
         v.addSubview(intervalField)
 
-        label(v, "minutes", y: 482, x: 230, w: 80)
-        label(v, "Minimum 1 · Maximum 60", y: 456, small: true)
+        label(v, "minutes", y: 348, x: 230, w: 80)
+        label(v, "Minimum 1 · Maximum 60", y: 322, small: true)
 
         // ── Separator ─────────────────────────────────────────
 
-        let box = NSBox(frame: NSRect(x: 0, y: 436, width: 360, height: 1))
+        let box = NSBox(frame: NSRect(x: 0, y: 302, width: 360, height: 1))
         box.boxType = .separator
         v.addSubview(box)
 
         // ── Notifications ─────────────────────────────────────
 
-        label(v, "Notifications", y: 412, bold: true)
+        label(v, "Notifications", y: 278, bold: true)
 
         soundCheckbox = NSButton(checkboxWithTitle: "Play a sound when it turns green or red",
                                   target: nil, action: nil)
-        soundCheckbox.frame = NSRect(x: 20, y: 384, width: 320, height: 20)
+        soundCheckbox.frame = NSRect(x: 20, y: 250, width: 320, height: 20)
         v.addSubview(soundCheckbox)
 
-        // ── Separator ─────────────────────────────────────────
+        capsLockCheckbox = NSButton(checkboxWithTitle: "Blink the Caps Lock light",
+                                    target: nil, action: nil)
+        capsLockCheckbox.frame = NSRect(x: 20, y: 222, width: 250, height: 20)
+        capsLockCheckbox.toolTip = "Built-in keyboard only. Blip = working, fast blink = needs permission, 3 flashes = ready."
+        v.addSubview(capsLockCheckbox)
 
-        let box2 = NSBox(frame: NSRect(x: 0, y: 364, width: 360, height: 1))
-        box2.boxType = .separator
-        v.addSubview(box2)
-
-        // ── Telegram ──────────────────────────────────────────
-
-        label(v, "Telegram", y: 340, bold: true)
-
-        label(v, "Bot Token", y: 312, x: 20, w: 90)
-        botTokenField = NSSecureTextField(frame: NSRect(x: 116, y: 308, width: 224, height: 24))
-        botTokenField.placeholderString = "123456:ABC-DEF..."
-        v.addSubview(botTokenField)
-
-        label(v, "Chat ID", y: 282, x: 20, w: 90)
-        chatIdField = NSTextField(frame: NSRect(x: 116, y: 278, width: 224, height: 24))
-        chatIdField.placeholderString = "123456789"
-        v.addSubview(chatIdField)
-
-        telegramCheckbox = NSButton(checkboxWithTitle: "Notify via Telegram when ready",
-                                     target: nil, action: nil)
-        telegramCheckbox.frame = NSRect(x: 20, y: 252, width: 320, height: 20)
-        v.addSubview(telegramCheckbox)
-
-        let testBtn = NSButton(title: "Test", target: self, action: #selector(onTestTelegram))
-        testBtn.frame      = NSRect(x: 20, y: 220, width: 90, height: 24)
-        testBtn.bezelStyle = .rounded
-        v.addSubview(testBtn)
-
-        telegramStatusLabel = NSTextField(labelWithString: "")
-        telegramStatusLabel.frame     = NSRect(x: 118, y: 224, width: 222, height: 18)
-        telegramStatusLabel.font      = .systemFont(ofSize: 11)
-        telegramStatusLabel.textColor = .secondaryLabelColor
-        v.addSubview(telegramStatusLabel)
+        let capsTestBtn = NSButton(title: "Test", target: self, action: #selector(onTestCapsLock))
+        capsTestBtn.bezelStyle = .rounded
+        capsTestBtn.controlSize = .small
+        capsTestBtn.frame = NSRect(x: 280, y: 220, width: 60, height: 24)
+        v.addSubview(capsTestBtn)
 
         // ── Separator ─────────────────────────────────────────
 
@@ -183,20 +153,12 @@ final class SettingsPanel: NSObject, NSWindowDelegate {
             statusLabel.textColor   = .systemOrange
             return
         }
-        let botTok = botTokenField.stringValue.trimmingCharacters(in: .whitespaces)
-        let chatId = chatIdField.stringValue.trimmingCharacters(in: .whitespaces)
-        if telegramCheckbox.state == .on, botTok.isEmpty || chatId.isEmpty {
-            statusLabel.stringValue = "Enter a Bot Token and Chat ID to enable Telegram."
-            statusLabel.textColor   = .systemOrange
-            return
-        }
 
         ClaudeService.shared.refreshInterval = v
         ClaudeService.shared.refresh()
         ActivityMonitor.shared.soundOnChange = (soundCheckbox.state == .on)
-        TelegramNotifier.botToken = botTok
-        TelegramNotifier.chatID   = chatId
-        TelegramNotifier.enabled  = (telegramCheckbox.state == .on)
+        CapsLockLight.shared.enabled = (capsLockCheckbox.state == .on)
+        CapsLockLight.shared.show(ActivityMonitor.shared.state)
         RemoteSessionWatcher.shared.host = remoteHostField.stringValue
             .trimmingCharacters(in: .whitespaces)
         statusLabel.stringValue = "Saved"
@@ -225,25 +187,8 @@ final class SettingsPanel: NSObject, NSWindowDelegate {
         remoteStatusLabel.toolTip = remote.statusText
     }
 
-    @objc private func onTestTelegram() {
-        let tok = botTokenField.stringValue.trimmingCharacters(in: .whitespaces)
-        let cid = chatIdField.stringValue.trimmingCharacters(in: .whitespaces)
-        guard !tok.isEmpty, !cid.isEmpty else {
-            telegramStatusLabel.stringValue = "Enter a Bot Token and Chat ID first."
-            telegramStatusLabel.textColor   = .systemOrange
-            return
-        }
-        telegramStatusLabel.stringValue = "Sending…"
-        telegramStatusLabel.textColor   = .secondaryLabelColor
-        TelegramNotifier.send(text: "✅ TokenStat test message", botToken: tok, chatID: cid) { error in
-            if let error {
-                self.telegramStatusLabel.stringValue = error
-                self.telegramStatusLabel.textColor   = .systemRed
-            } else {
-                self.telegramStatusLabel.stringValue = "Sent! Check Telegram."
-                self.telegramStatusLabel.textColor   = .systemGreen
-            }
-        }
+    @objc private func onTestCapsLock() {
+        CapsLockLight.shared.test(.blocked)
     }
 
     @objc private func openInstagram() {

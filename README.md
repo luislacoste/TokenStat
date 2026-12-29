@@ -34,7 +34,7 @@ Menu bar icon → **Settings…**
 |---------|--------------|
 | Refresh Interval | How often usage is fetched (1–60 minutes, default 5) |
 | Play a sound when it turns green or red | Plays a system sound on ready (Glass) and blocked (Sosumi). No notification banner. |
-| Telegram | Message you on Telegram when Claude Code turns ready. See [TELEGRAM.md](TELEGRAM.md). |
+| Blink the Caps Lock light | Uses the Caps Lock LED on a MacBook's built-in keyboard as a second stoplight: a short blip every 1.5 s while working, fast blink when Claude needs permission, three quick flashes when it's ready. Caps Lock itself is never turned on. **Test** previews it. |
 | Remote Claude Code (ssh) | Also watch Claude Code sessions on another machine. See [REMOTE.md](REMOTE.md). |
 
 ## Optional: instant red

@@ -53,13 +53,10 @@ final class ActivityMonitor {
     private func tick() {
         let new = currentState()
         if new != state {
-            let previous = state
             state = new
             onChange?()
             if soundOnChange { playSound(for: new) }
-            if new == .ready, previous != .ready {
-                TelegramNotifier.sendReadyMessage()
-            }
+            CapsLockLight.shared.show(new)
         }
     }
 

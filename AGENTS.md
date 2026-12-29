@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guide for AI coding agents (and humans) working on TokenStat. User-facing docs are in [README.md](README.md), [REMOTE.md](REMOTE.md) and [TELEGRAM.md](TELEGRAM.md).
+Guide for AI coding agents (and humans) working on TokenStat. User-facing docs are in [README.md](README.md) and [REMOTE.md](REMOTE.md).
 
 ## What this is
 
@@ -29,11 +29,11 @@ There is no test suite. Verify by building, relaunching, and checking behavior. 
 | `AppDelegate.swift` | Creates `StatusBarController`; stops services on quit |
 | `TokenService.swift` | `ClaudeService`: polls `GET https://api.anthropic.com/api/oauth/usage`, backs off to 15 min on HTTP 429. Re-reads the Keychain token on every fetch (never cached). Retries a failed fetch up to 3 attempts (3 s, then 6 s apart); if it still fails (other than 429), the next poll is in 30 s. Each request has a 20 s timeout; it refreshes on wake, and a 60 s watchdog restarts a stalled loop. Logs each fetch to the unified log: `/usr/bin/log show --predicate 'subsystem == "com.tokenstat.app"' --last 1h` |
 | `Models.swift` | Usage response / snapshot models |
-| `ActivityMonitor.swift` | Stoplight state machine. Ticks every 1 s, classifies the newest session JSONL, combines local + remote state, plays sounds, triggers Telegram |
+| `ActivityMonitor.swift` | Stoplight state machine. Ticks every 1 s, classifies the newest session JSONL, combines local + remote state, plays sounds, drives the Caps Lock light |
 | `RemoteSessionWatcher.swift` | Optional: streams session state from a remote host over a long-lived `ssh <host> bash -s` |
 | `StatusBarController.swift` | Menu bar icon (usage bar + stoplight drawing) and the dropdown menu |
 | `SettingsWindowController.swift` | `SettingsPanel`: hand-laid-out `NSWindow` (absolute frames, y measured from the bottom) |
-| `TelegramNotifier.swift` | Sends Telegram Bot API messages when Claude Code turns ready |
+| `CapsLockLight.swift` | Optional: mirrors the stoplight on the built-in keyboard's Caps Lock LED (blip = working, fast blink = blocked, 3 flashes = ready). Writes the `HIDCapsLockLED` property via private `IOHIDEventSystemClient` symbols (`@_silgen_name`); never toggles Caps Lock, backs off while Caps Lock is on, restores `Auto` on quit |
 
 App icon: `scripts/make-icon.swift` draws it in code and writes `Resources/AppIcon.icns` (bundled by `build.sh`) and `Resources/AppIcon.png` (README preview). Edit the script and run `swift scripts/make-icon.swift` to change it; don't hand-edit the generated files.
 
@@ -50,7 +50,7 @@ Inputs: the newest `*.jsonl` under `~/.claude/projects` and the marker file `~/.
    - user prompt → working for up to 2 min, then ready
 4. Local and remote states are merged by urgency: blocked > working > ready.
 
-Sound and Telegram fire on state transitions only (in `tick()`).
+Sound and the Caps Lock light change on state transitions only (in `tick()`).
 
 ## Remote sessions (`RemoteSessionWatcher`)
 
@@ -67,9 +67,7 @@ Sound and Telegram fire on state transitions only (in `tick()`).
 |-----|------|---------|
 | `refresh_interval` | Int | Usage poll interval in minutes (1–60, default 5) |
 | `sound_on_change` | Bool | Play a sound on green/red |
-| `telegram_notify_on_ready` | Bool | Telegram enabled |
-| `telegram_bot_token` | String | Telegram bot token |
-| `telegram_chat_id` | String | Telegram chat id |
+| `caps_lock_light` | Bool | Blink the Caps Lock LED with the stoplight |
 | `remote_ssh_host` | String | ssh host to watch; empty = disabled |
 
 ## Conventions and constraints
